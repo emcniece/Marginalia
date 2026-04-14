@@ -1,7 +1,7 @@
 {
-  "name": "claude-firefox",
+  "name": "marginalia",
   "version": "0.1.0",
-  "description": "Claude.ai integration for Firefox",
+  "description": "Annotate and analyze web content with Claude AI insights in your browser sidebar",
   "type": "module",
   "scripts": {
     "dev": "web-ext run --source-dir dist",

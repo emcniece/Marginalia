@@ -13,7 +13,14 @@ import {
   generateConversationTitle,
   saveConversation,
   deleteConversation,
+  getProfiles,
+  getActiveProfileId,
+  setActiveProfileId,
+  saveProfile,
+  deleteProfile,
+  generateProfileId,
 } from '@/shared/storage'
+import type { Profile } from '@/shared/types'
 
 export default function Sidebar() {
   console.log('Sidebar component mounted')
@@ -27,6 +34,12 @@ export default function Sidebar() {
   const [pageTitle, setPageTitle] = useState<string | null>(null)
   const [editingTitle, setEditingTitle] = useState(false)
   const [editingTitleValue, setEditingTitleValue] = useState('')
+  const [profiles, setProfiles] = useState<Profile[]>([])
+  const [activeProfileId, setActiveProfileIdState] = useState<string | null>(null)
+  const [showProfileManager, setShowProfileManager] = useState(false)
+  const [editingProfile, setEditingProfile] = useState<Profile | null>(null)
+  const [newProfileName, setNewProfileName] = useState('')
+  const [newProfilePrompt, setNewProfilePrompt] = useState('')
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
   // Load sidebar position and API key on mount
@@ -51,6 +64,15 @@ export default function Sidebar() {
       // Load current conversation ID
       const currentId = await getCurrentConversationId()
       setCurrentConversationIdState(currentId || null)
+
+      // Load profiles
+      const profs = await getProfiles()
+      setProfiles(profs)
+      console.log('Loaded profiles:', profs.length)
+
+      // Load active profile ID
+      const activeId = await getActiveProfileId()
+      setActiveProfileIdState(activeId || null)
 
       // Listen for initial message from content script
       const handleMessage = (event: MessageEvent) => {
@@ -181,6 +203,55 @@ export default function Sidebar() {
     setEditingTitleValue('')
   }
 
+  const handleSaveProfile = async () => {
+    const name = newProfileName.trim()
+    const prompt = newProfilePrompt.trim()
+    if (!name) return
+
+    if (editingProfile) {
+      // Update existing profile
+      const updated: Profile = {
+        ...editingProfile,
+        name,
+        prompt,
+        updatedAt: Date.now(),
+      }
+      await saveProfile(updated)
+      setProfiles(profiles.map((p) => (p.id === updated.id ? updated : p)))
+    } else {
+      // Create new profile
+      const newProfile: Profile = {
+        id: generateProfileId(),
+        name,
+        prompt,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }
+      await saveProfile(newProfile)
+      setProfiles([...profiles, newProfile])
+    }
+
+    setEditingProfile(null)
+    setNewProfileName('')
+    setNewProfilePrompt('')
+  }
+
+  const handleDeleteProfile = async (profileId: string) => {
+    await deleteProfile(profileId)
+    setProfiles(profiles.filter((p) => p.id !== profileId))
+    if (activeProfileId === profileId) {
+      setActiveProfileIdState(null)
+      await setActiveProfileId(undefined)
+    }
+  }
+
+  const handleSelectProfile = async (profileId: string | null) => {
+    console.log('Selecting profile:', profileId)
+    setActiveProfileIdState(profileId)
+    await setActiveProfileId(profileId || undefined)
+    console.log('Profile selection saved')
+  }
+
   return (
     <div ref={sidebarRef} style={styles.container}>
       <div style={styles.header}>
@@ -211,6 +282,95 @@ export default function Sidebar() {
         </div>
       ) : (
         <>
+          {showProfileManager ? (
+            <div style={styles.profileManager}>
+              <div style={styles.profileManagerHeader}>
+                <h3 style={styles.profileManagerTitle}>Manage Profiles</h3>
+                <button onClick={() => setShowProfileManager(false)} style={styles.closeButton}>
+                  ✕
+                </button>
+              </div>
+
+              <div style={styles.profileForm}>
+                <input
+                  type="text"
+                  placeholder="Profile name"
+                  value={newProfileName}
+                  onChange={(e) => setNewProfileName(e.target.value)}
+                  style={styles.profileInput}
+                />
+                <textarea
+                  placeholder="Prompt setup for analysis (e.g., 'Analyze this from an academic perspective...')"
+                  value={newProfilePrompt}
+                  onChange={(e) => setNewProfilePrompt(e.target.value)}
+                  style={styles.profileTextarea}
+                />
+                <button onClick={handleSaveProfile} style={styles.saveProfileButton}>
+                  {editingProfile ? 'Update Profile' : 'Create Profile'}
+                </button>
+                {editingProfile && (
+                  <button
+                    onClick={() => {
+                      setEditingProfile(null)
+                      setNewProfileName('')
+                      setNewProfilePrompt('')
+                    }}
+                    style={styles.cancelButton}
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+
+              <div style={styles.profileList}>
+                {profiles.map((profile) => (
+                  <div key={profile.id} style={styles.profileItem}>
+                    <div>
+                      <div style={styles.profileItemName}>{profile.name}</div>
+                      <div style={styles.profileItemPrompt}>{profile.prompt.substring(0, 50)}...</div>
+                    </div>
+                    <div style={styles.profileItemActions}>
+                      <button
+                        onClick={() => {
+                          setEditingProfile(profile)
+                          setNewProfileName(profile.name)
+                          setNewProfilePrompt(profile.prompt)
+                        }}
+                        style={styles.editProfileButton}
+                      >
+                        ✏️
+                      </button>
+                      <button onClick={() => handleDeleteProfile(profile.id)} style={styles.deleteProfileButton}>
+                        🗑️
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div style={styles.profileSelector}>
+                <select
+                  value={activeProfileId || ''}
+                  onChange={(e) => handleSelectProfile(e.target.value || null)}
+                  style={styles.profileSelect}
+                  title="Select analysis profile"
+                >
+                  <option value="">No profile</option>
+                  {profiles.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.name}
+                    </option>
+                  ))}
+                </select>
+                <button onClick={() => setShowProfileManager(true)} style={styles.manageProfileButton}>
+                  ⚙️
+                </button>
+              </div>
+            </>
+          )}
+
           <div style={styles.conversationSelector}>
             {editingTitle ? (
               <>
@@ -326,6 +486,134 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     gap: '8px',
     alignItems: 'center',
+  },
+  profileSelector: {
+    display: 'flex',
+    gap: '8px',
+    padding: '8px 16px',
+    borderBottom: '1px solid #e5e5e5',
+    backgroundColor: '#f5f5f5',
+    alignItems: 'center',
+  },
+  profileSelect: {
+    flex: 1,
+    padding: '6px 8px',
+    fontSize: '12px',
+    border: '1px solid #ccc',
+    borderRadius: '4px',
+    backgroundColor: 'white',
+    cursor: 'pointer',
+  },
+  manageProfileButton: {
+    padding: '6px 8px',
+    fontSize: '12px',
+    border: '1px solid #ccc',
+    borderRadius: '4px',
+    backgroundColor: '#f5f5f5',
+    cursor: 'pointer',
+  },
+  profileManager: {
+    display: 'flex',
+    flexDirection: 'column' as const,
+    flex: 1,
+    overflow: 'hidden',
+    backgroundColor: '#f5f5f5',
+  },
+  profileManagerHeader: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: '12px 16px',
+    borderBottom: '1px solid #e5e5e5',
+  },
+  profileManagerTitle: {
+    margin: 0,
+    fontSize: '16px',
+    fontWeight: 600,
+  },
+  profileForm: {
+    display: 'flex',
+    flexDirection: 'column' as const,
+    gap: '8px',
+    padding: '12px 16px',
+    borderBottom: '1px solid #e5e5e5',
+  },
+  profileInput: {
+    padding: '8px 12px',
+    fontSize: '13px',
+    border: '1px solid #ccc',
+    borderRadius: '4px',
+  },
+  profileTextarea: {
+    padding: '8px 12px',
+    fontSize: '12px',
+    border: '1px solid #ccc',
+    borderRadius: '4px',
+    fontFamily: 'inherit',
+    minHeight: '60px',
+    resize: 'vertical' as const,
+  },
+  saveProfileButton: {
+    padding: '8px 12px',
+    backgroundColor: '#1a73e8',
+    color: 'white',
+    border: 'none',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '13px',
+  },
+  cancelButton: {
+    padding: '8px 12px',
+    backgroundColor: '#f5f5f5',
+    color: '#333',
+    border: '1px solid #ccc',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    fontSize: '13px',
+  },
+  profileList: {
+    flex: 1,
+    overflowY: 'auto' as const,
+    padding: '8px 16px',
+  },
+  profileItem: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: '8px',
+    marginBottom: '8px',
+    backgroundColor: 'white',
+    borderRadius: '4px',
+    border: '1px solid #ddd',
+  },
+  profileItemName: {
+    fontWeight: 'bold',
+    fontSize: '13px',
+    marginBottom: '4px',
+  },
+  profileItemPrompt: {
+    fontSize: '11px',
+    color: '#666',
+  },
+  profileItemActions: {
+    display: 'flex',
+    gap: '4px',
+  },
+  editProfileButton: {
+    padding: '4px 8px',
+    fontSize: '12px',
+    border: '1px solid #ccc',
+    borderRadius: '3px',
+    backgroundColor: 'white',
+    cursor: 'pointer',
+  },
+  deleteProfileButton: {
+    padding: '4px 8px',
+    fontSize: '12px',
+    border: '1px solid #ccc',
+    borderRadius: '3px',
+    backgroundColor: 'white',
+    cursor: 'pointer',
   },
   conversationSelector: {
     display: 'flex',

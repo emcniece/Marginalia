@@ -55,7 +55,7 @@ export default function Options() {
 
   return (
     <div style={styles.container}>
-      <h1 style={styles.title}>Claude for Firefox Settings</h1>
+      <h1 style={styles.title}>Marginalia Settings</h1>
 
       <div style={styles.settingsGroup}>
         <label htmlFor="apiKey" style={styles.label}>

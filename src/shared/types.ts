@@ -24,10 +24,20 @@ export interface Conversation {
   updatedAt: number
 }
 
+export interface Profile {
+  id: string
+  name: string
+  prompt: string
+  createdAt: number
+  updatedAt: number
+}
+
 export interface StorageData {
   apiKey?: string
   sidebarPosition?: SidebarPosition
   sidebarOpen?: boolean
   conversations?: Conversation[]
   currentConversationId?: string
+  profiles?: Profile[]
+  activeProfileId?: string
 }

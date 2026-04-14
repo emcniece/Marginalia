@@ -1,6 +1,6 @@
-# Claude for Firefox
+# Marginalia
 
-This Firefox extension integrates [claude.ai](https://claude.ai/) with your web browser.
+This Firefox extension brings Claude AI analysis into your browser as contextual annotations in a resizable sidebar panel. Analyze selected text, entire pages, and Reddit discussions—all while keeping Claude's insights within arm's reach.
 
 ## Features
 

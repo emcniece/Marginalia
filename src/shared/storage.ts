@@ -1,6 +1,6 @@
 // Storage helpers for browser.storage.local
 
-import type { StorageData, SidebarPosition, Conversation, ChatMessage } from './types'
+import type { StorageData, SidebarPosition, Conversation, ChatMessage, Profile } from './types'
 
 export async function getApiKey(): Promise<string | undefined> {
   const data = await browser.storage.local.get('apiKey')
@@ -78,4 +78,45 @@ export function generateConversationTitle(messages: ChatMessage[]): string {
   // Get first user message as title
   const firstUserMessage = messages.find((m) => m.role === 'user')?.content || 'New conversation'
   return firstUserMessage.substring(0, 50).split('\n')[0]
+}
+
+export async function getProfiles(): Promise<Profile[]> {
+  const data = await browser.storage.local.get('profiles')
+  return data.profiles || []
+}
+
+export async function saveProfile(profile: Profile): Promise<void> {
+  const profiles = await getProfiles()
+  const index = profiles.findIndex((p) => p.id === profile.id)
+
+  if (index >= 0) {
+    profiles[index] = profile
+  } else {
+    profiles.push(profile)
+  }
+
+  await browser.storage.local.set({ profiles })
+}
+
+export async function deleteProfile(profileId: string): Promise<void> {
+  const profiles = await getProfiles()
+  const filtered = profiles.filter((p) => p.id !== profileId)
+  await browser.storage.local.set({ profiles: filtered })
+}
+
+export async function getActiveProfileId(): Promise<string | undefined> {
+  const data = await browser.storage.local.get('activeProfileId')
+  return data.activeProfileId
+}
+
+export async function setActiveProfileId(id: string | undefined): Promise<void> {
+  if (id === undefined) {
+    await browser.storage.local.set({ activeProfileId: null })
+  } else {
+    await browser.storage.local.set({ activeProfileId: id })
+  }
+}
+
+export function generateProfileId(): string {
+  return `profile_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 }

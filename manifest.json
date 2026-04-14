@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Claude for Firefox",
+  "name": "Marginalia",
   "version": "0.1.0",
-  "description": "Integrate Claude.ai with your Firefox browser",
+  "description": "Annotate and analyze web content with Claude AI insights in your browser sidebar",
   "permissions": [
     "contextMenus",
     "storage",

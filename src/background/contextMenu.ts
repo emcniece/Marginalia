@@ -1,6 +1,7 @@
 // Context menu setup and handlers
 
 import { parseRedditThread } from './reddit'
+import { getActiveProfileId, getProfiles } from '@/shared/storage'
 
 export function setupContextMenu() {
   // Clear existing menu items first
@@ -110,8 +111,31 @@ async function getPageContent(tabId: number): Promise<string> {
 async function handleAnalyzeContent(tabId: number, content: string) {
   try {
     console.log('handleAnalyzeContent called with content length:', content.length)
-    // Open sidebar with initial message
-    const message = `Please analyze the following content:\n\n${content}`
+
+    // Get active profile if one is selected
+    const activeProfileId = await getActiveProfileId()
+    console.log('Active profile ID:', activeProfileId)
+
+    let message = `Please analyze the following content:\n\n${content}`
+
+    if (activeProfileId) {
+      const profiles = await getProfiles()
+      console.log('Available profiles:', profiles.map((p) => ({ id: p.id, name: p.name })))
+
+      const activeProfile = profiles.find((p) => p.id === activeProfileId)
+      console.log('Active profile:', activeProfile)
+
+      if (activeProfile && activeProfile.prompt) {
+        message = `${activeProfile.prompt}\n\nContent to analyze:\n\n${content}`
+        console.log('Using profile:', activeProfile.name)
+      } else {
+        console.warn('Profile not found or no prompt defined')
+      }
+    } else {
+      console.log('No active profile selected')
+    }
+
+    console.log('Final message to send:', message.substring(0, 100) + '...')
 
     // Get page title
     const tabs = await browser.tabs.get(tabId)
@@ -138,8 +162,30 @@ async function handleParseReddit(tabId: number, url: string, commentUrl?: string
     const threadContent = await parseRedditThread(url, commentUrl)
     console.log('Reddit thread parsed successfully, length:', threadContent.length)
 
-    // Open sidebar with parsed thread
-    const message = `Please analyze this Reddit thread:\n\n${threadContent}`
+    // Get active profile if one is selected
+    const activeProfileId = await getActiveProfileId()
+    console.log('Active profile ID:', activeProfileId)
+
+    let message = `Please analyze this Reddit thread:\n\n${threadContent}`
+
+    if (activeProfileId) {
+      const profiles = await getProfiles()
+      console.log('Available profiles:', profiles.map((p) => ({ id: p.id, name: p.name })))
+
+      const activeProfile = profiles.find((p) => p.id === activeProfileId)
+      console.log('Active profile:', activeProfile)
+
+      if (activeProfile && activeProfile.prompt) {
+        message = `${activeProfile.prompt}\n\nReddit thread to analyze:\n\n${threadContent}`
+        console.log('Using profile:', activeProfile.name)
+      } else {
+        console.warn('Profile not found or no prompt defined')
+      }
+    } else {
+      console.log('No active profile selected')
+    }
+
+    console.log('Final message to send:', message.substring(0, 100) + '...')
     console.log('Sending OPEN_SIDEBAR message to tab', tabId)
 
     // Get page title
