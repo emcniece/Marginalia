@@ -20,9 +20,14 @@
     "page": "src/options/index.html",
     "open_in_tab": true
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["src/sidebar/index.html"],
+      "matches": ["<all_urls>"]
+    }
+  ],
   "background": {
-    "service_worker": "background.js",
-    "type": "module"
+    "scripts": ["background.js"]
   },
   "content_scripts": [
     {

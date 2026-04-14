@@ -3,6 +3,9 @@
 import { parseRedditThread } from './reddit'
 
 export function setupContextMenu() {
+  // Clear existing menu items first
+  browser.contextMenus.removeAll()
+
   // Create "Analyze with Claude" menu item for selections
   browser.contextMenus.create(
     {
@@ -49,14 +52,21 @@ export function setupContextMenu() {
 
   // Listen for context menu clicks
   browser.contextMenus.onClicked.addListener((info, tab) => {
-    if (!tab?.id) return
+    console.log('Context menu clicked:', info.menuItemId, 'Tab ID:', tab?.id)
+    if (!tab?.id) {
+      console.warn('No tab ID found')
+      return
+    }
 
     if (info.menuItemId === 'analyze-selection' && info.selectionText) {
+      console.log('Opening sidebar with selection:', info.selectionText.substring(0, 50))
       handleAnalyzeContent(tab.id, info.selectionText)
     } else if (info.menuItemId === 'analyze-page') {
+      console.log('Getting page content...')
       // For page analysis, we need to get the full page text from the content script
       getPageContent(tab.id)
         .then((content) => {
+          console.log('Got page content, opening sidebar')
           handleAnalyzeContent(tab.id, content)
         })
         .catch((error) => {
@@ -65,7 +75,21 @@ export function setupContextMenu() {
           handleAnalyzeContent(tab.id, 'Please analyze this page.')
         })
     } else if (info.menuItemId === 'parse-reddit' && tab.url) {
-      handleParseReddit(tab.id, tab.url)
+      console.log('Parsing Reddit thread:', tab.url)
+      // Check if user clicked on a specific comment
+      browser.tabs
+        .sendMessage(tab.id, { type: 'GET_LAST_COMMENT_URL' })
+        .then((response) => {
+          const commentUrl = response?.commentUrl || info.linkUrl
+          console.log('Right-click context - commentUrl:', commentUrl)
+          handleParseReddit(tab.id, tab.url, commentUrl)
+        })
+        .catch((error) => {
+          console.error('Error getting comment URL:', error)
+          handleParseReddit(tab.id, tab.url, info.linkUrl)
+        })
+    } else {
+      console.warn('Unknown menu item:', info.menuItemId)
     }
   })
 }
@@ -85,43 +109,64 @@ async function getPageContent(tabId: number): Promise<string> {
 
 async function handleAnalyzeContent(tabId: number, content: string) {
   try {
+    console.log('handleAnalyzeContent called with content length:', content.length)
     // Open sidebar with initial message
     const message = `Please analyze the following content:\n\n${content}`
 
-    await browser.tabs.sendMessage(tabId, {
+    // Get page title
+    const tabs = await browser.tabs.get(tabId)
+    const pageTitle = tabs.title || 'Analyzed content'
+
+    console.log('Sending OPEN_SIDEBAR message to tab', tabId)
+    const response = await browser.tabs.sendMessage(tabId, {
       type: 'OPEN_SIDEBAR',
       payload: {
         initialMessage: message,
+        pageTitle,
       },
     })
+    console.log('Sidebar opened successfully:', response)
   } catch (error) {
     console.error('Error opening sidebar:', error)
   }
 }
 
-async function handleParseReddit(tabId: number, url: string) {
+async function handleParseReddit(tabId: number, url: string, commentUrl?: string) {
   try {
-    // Parse the Reddit thread
-    const threadContent = await parseRedditThread(url)
+    console.log('Starting Reddit thread parse...')
+    // Parse the Reddit thread (or specific comment chain if clicked)
+    const threadContent = await parseRedditThread(url, commentUrl)
+    console.log('Reddit thread parsed successfully, length:', threadContent.length)
 
     // Open sidebar with parsed thread
     const message = `Please analyze this Reddit thread:\n\n${threadContent}`
+    console.log('Sending OPEN_SIDEBAR message to tab', tabId)
 
-    await browser.tabs.sendMessage(tabId, {
+    // Get page title
+    const tabs = await browser.tabs.get(tabId)
+    const pageTitle = tabs.title || 'Reddit thread'
+
+    const response = await browser.tabs.sendMessage(tabId, {
       type: 'OPEN_SIDEBAR',
       payload: {
         initialMessage: message,
+        pageTitle,
       },
     })
+    console.log('Sidebar opened successfully:', response)
   } catch (error) {
     console.error('Error parsing Reddit thread:', error)
     // Still open sidebar but with error message
     const errorMessage = `Failed to parse Reddit thread: ${(error as Error).message}\n\nPlease try again or analyze the page manually.`
     try {
+      console.log('Sending error message to sidebar...')
+      const tabs = await browser.tabs.get(tabId)
+      const pageTitle = tabs.title || 'Reddit thread'
       await browser.tabs.sendMessage(tabId, {
         type: 'OPEN_SIDEBAR',
         payload: {
           initialMessage: errorMessage,
+          pageTitle,
         },
       })
     } catch (sidebarError) {

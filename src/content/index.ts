@@ -6,15 +6,48 @@ import { getSidebarPosition, setSidebarPosition, isSidebarOpen, setSidebarOpen }
 console.log('Content script loaded')
 
 let sidebarIframe: HTMLIFrameElement | null = null
+let lastRightClickedCommentUrl: string | null = null
+
+// Detect right-clicks on Reddit comments
+if (window.location.hostname.includes('reddit.com')) {
+  document.addEventListener('contextmenu', (event) => {
+    const target = event.target as HTMLElement
+
+    // Find the closest comment element - look for the div with a comment/post ID
+    // IDs can be t1_xxx (comments), t2_xxx (posts), etc., with potential suffixes like "-post-rtjson-content"
+    let commentElement = target.closest('[id*="t1_"], [id*="t2_"], [id*="t3_"]')
+
+    if (!commentElement) {
+      lastRightClickedCommentUrl = null
+      return
+    }
+
+    // Extract comment ID from the element's ID
+    // Format examples: t1_og2rm8q, t1_og3yaw2-post-rtjson-content, t2_xxx
+    const elementId = commentElement.id
+    if (elementId) {
+      // Extract the ID part (between t1_/t2_/t3_ and any trailing text)
+      // Match pattern like "t1_og2rm8q" or "t1_og3yaw2-post-rtjson-content"
+      const match = elementId.match(/t[1-3]_([a-z0-9]+)/i)
+      if (match) {
+        const commentId = match[1]
+        // Store the ID, we'll use the page JSON to fetch it
+        lastRightClickedCommentUrl = `COMMENT_ID:${commentId}`
+        console.log('Detected right-click on comment with ID:', commentId, 'from element:', elementId)
+      }
+    }
+  })
+}
 
 // Initialize sidebar on script load
 initializeSidebar()
 
 async function initializeSidebar() {
-  const isOpen = await isSidebarOpen()
-  if (isOpen) {
-    showSidebar()
-  }
+  // Don't auto-show sidebar on page load; only show when explicitly opened via context menu or popup
+  // const isOpen = await isSidebarOpen()
+  // if (isOpen) {
+  //   showSidebar()
+  // }
 
   // Listen for messages from background to open sidebar
   browser.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -26,7 +59,10 @@ async function initializeSidebar() {
           sidebarIframe?.contentWindow?.postMessage(
             {
               type: 'INITIAL_MESSAGE',
-              payload: { message: request.payload.initialMessage },
+              payload: {
+                message: request.payload.initialMessage,
+                pageTitle: request.payload.pageTitle || document.title,
+              },
             },
             '*'
           )
@@ -40,8 +76,44 @@ async function initializeSidebar() {
         : document.body.innerText
       sendResponse({ text })
       return true
+    } else if (request.type === 'GET_LAST_COMMENT_URL') {
+      sendResponse({ commentUrl: lastRightClickedCommentUrl })
+      lastRightClickedCommentUrl = null // Clear after use
+      return true
     }
   })
+}
+
+function applySidebarPosition(position: any) {
+  if (!sidebarIframe) return
+
+  console.log('Applying position:', position.position, 'width:', position.width, 'height:', position.height)
+
+  // Reset all position styles
+  sidebarIframe.style.left = ''
+  sidebarIframe.style.right = ''
+  sidebarIframe.style.top = ''
+  sidebarIframe.style.bottom = ''
+  sidebarIframe.style.width = ''
+  sidebarIframe.style.height = ''
+
+  if (position.position === 'left') {
+    sidebarIframe.style.left = '0'
+    sidebarIframe.style.top = '0'
+    sidebarIframe.style.height = '100vh'
+    sidebarIframe.style.width = (position.width || 350) + 'px'
+  } else if (position.position === 'right') {
+    sidebarIframe.style.right = '0'
+    sidebarIframe.style.top = '0'
+    sidebarIframe.style.height = '100vh'
+    sidebarIframe.style.width = (position.width || 350) + 'px'
+  } else if (position.position === 'bottom') {
+    sidebarIframe.style.bottom = '0'
+    sidebarIframe.style.left = '0'
+    sidebarIframe.style.right = '0'
+    sidebarIframe.style.width = '100%'
+    sidebarIframe.style.height = (position.height || 300) + 'px'
+  }
 }
 
 async function showSidebar() {
@@ -56,20 +128,15 @@ async function showSidebar() {
   sidebarIframe = document.createElement('iframe')
   sidebarIframe.id = 'claude-sidebar'
   sidebarIframe.src = browser.runtime.getURL('src/sidebar/index.html')
-  sidebarIframe.style.cssText = `
-    all: initial;
-    position: fixed;
-    z-index: 2147483647;
-    top: 0;
-    ${position.position === 'left' ? `left: 0;` : position.position === 'right' ? `right: 0;` : ''}
-    ${position.position === 'bottom' ? `bottom: 0; width: 100%;` : ''}
-    width: ${position.width || 350}px;
-    height: ${position.position === 'bottom' ? (position.height || 300) + 'px' : '100vh'};
-    border: none;
-    box-shadow: -2px 0 8px rgba(0, 0, 0, 0.15);
-    border-radius: 0;
-    font-family: system-ui, -apple-system, sans-serif;
-  `
+  sidebarIframe.style.position = 'fixed'
+  sidebarIframe.style.zIndex = '2147483647'
+  sidebarIframe.style.top = '0'
+  sidebarIframe.style.border = 'none'
+  sidebarIframe.style.boxShadow = '-2px 0 8px rgba(0, 0, 0, 0.15)'
+  sidebarIframe.style.borderRadius = '0'
+  sidebarIframe.style.fontFamily = 'system-ui, -apple-system, sans-serif'
+
+  applySidebarPosition(position)
 
   document.body.appendChild(sidebarIframe)
   await setSidebarOpen(true)
@@ -78,10 +145,14 @@ async function showSidebar() {
   window.addEventListener('message', async (event) => {
     if (event.source !== sidebarIframe?.contentWindow) return
 
+    console.log('Content script received message from sidebar:', event.data.type)
     if (event.data.type === 'POSITION_CHANGED') {
+      console.log('Updating sidebar position:', event.data.payload)
       const newPosition = event.data.payload
       await setSidebarPosition(newPosition)
+      applySidebarPosition(newPosition)
     } else if (event.data.type === 'CLOSE_SIDEBAR') {
+      console.log('Closing sidebar')
       hideSidebar()
     }
   })

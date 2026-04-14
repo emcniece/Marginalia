@@ -108,10 +108,31 @@ export default function Popup() {
     browser.runtime.openOptionsPage()
   }
 
+  const openSidebar = async () => {
+    try {
+      const tabs = await browser.tabs.query({ active: true, currentWindow: true })
+      const tabId = tabs[0]?.id
+      if (tabId) {
+        await browser.tabs.sendMessage(tabId, {
+          type: 'OPEN_SIDEBAR',
+          payload: { initialMessage: null },
+        })
+        console.log('Sidebar opened from popup')
+        // Close the popover
+        window.close()
+      }
+    } catch (error) {
+      console.error('Error opening sidebar:', error)
+    }
+  }
+
   return (
     <div style={styles.container}>
       <div style={styles.header}>
         <h2 style={styles.title}>Claude</h2>
+        <button onClick={openSidebar} style={styles.sidebarButton} title="Open sidebar">
+          📋
+        </button>
       </div>
 
       {apiKeyMissing ? (
@@ -178,36 +199,146 @@ export default function Popup() {
 }
 
 function formatMessageContent(content: string): React.ReactNode {
-  // Simple markdown-like formatting
   const parts: React.ReactNode[] = []
-  let lastIdx = 0
+  const lines = content.split('\n')
+  let blockquoteLines: string[] = []
+  let i = 0
 
-  // Match code blocks (```...```)
-  const codeBlockRegex = /```([^`]*?)```/g
-  let match
+  while (i < lines.length) {
+    const line = lines[i]
 
-  while ((match = codeBlockRegex.exec(content)) !== null) {
-    if (match.index > lastIdx) {
+    // Handle headers
+    const headerMatch = line.match(/^(#{1,6})\s+(.+)$/)
+    if (headerMatch) {
+      const level = headerMatch[1].length
+      const text = headerMatch[2]
+      const fontSize = Math.max(12, 18 - level * 2)
       parts.push(
-        <span key={`text-${lastIdx}`}>
-          {formatInlineMarkdown(content.substring(lastIdx, match.index))}
-        </span>
+        <div key={`header-${i}`} style={{ fontSize, fontWeight: 'bold', marginTop: '8px', marginBottom: '4px' }}>
+          {formatInlineMarkdown(text)}
+        </div>
       )
+      i++
+      continue
     }
-    parts.push(
-      <code key={`code-${match.index}`} style={styles.codeBlock}>
-        {match[1]}
-      </code>
-    )
-    lastIdx = match.index + match[0].length
-  }
 
-  if (lastIdx < content.length) {
-    parts.push(
-      <span key={`text-${lastIdx}`}>
-        {formatInlineMarkdown(content.substring(lastIdx))}
-      </span>
-    )
+    // Handle tables
+    if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|')) {
+      const headerCells = line.split('|').map((cell) => cell.trim()).filter(Boolean)
+      const separatorLine = lines[i + 1]
+      const isSeparator = separatorLine.split('|').every((cell) => /^[\s\-:]+$/.test(cell))
+
+      if (isSeparator && headerCells.length > 0) {
+        const tableRows = [headerCells]
+        let j = i + 2
+
+        while (j < lines.length && lines[j].includes('|')) {
+          const cells = lines[j].split('|').map((cell) => cell.trim()).filter(Boolean)
+          if (cells.length === headerCells.length) {
+            tableRows.push(cells)
+            j++
+          } else {
+            break
+          }
+        }
+
+        parts.push(
+          <div key={`table-wrapper-${i}`} style={styles.tableWrapper}>
+            <table style={styles.table}>
+              <thead>
+                <tr style={styles.tableHeaderRow}>
+                  {tableRows[0].map((cell, idx) => (
+                    <th key={`th-${idx}`} style={styles.tableHeader}>
+                      {formatInlineMarkdown(cell)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {tableRows.slice(1).map((row, rowIdx) => (
+                  <tr key={`tr-${rowIdx}`} style={rowIdx % 2 === 0 ? styles.tableRow : styles.tableRowAlt}>
+                    {row.map((cell, cellIdx) => (
+                      <td key={`td-${rowIdx}-${cellIdx}`} style={styles.tableCell}>
+                        {formatInlineMarkdown(cell)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+        i = j
+        continue
+      }
+    }
+
+    // Handle blockquotes
+    if (line.startsWith('> ')) {
+      blockquoteLines.push(line.substring(2))
+      if (i === lines.length - 1 || !lines[i + 1].startsWith('> ')) {
+        parts.push(
+          <div
+            key={`blockquote-${i}`}
+            style={{
+              borderLeft: '3px solid #ccc',
+              paddingLeft: '12px',
+              marginLeft: '8px',
+              color: '#666',
+              fontStyle: 'italic',
+            }}
+          >
+            {blockquoteLines.map((bq, idx) => (
+              <div key={`bq-${i}-${idx}`}>{formatInlineMarkdown(bq)}</div>
+            ))}
+          </div>
+        )
+        blockquoteLines = []
+      }
+      i++
+      continue
+    }
+
+    // Handle code blocks
+    if (line.startsWith('```')) {
+      const codeLines: string[] = []
+      i++
+      while (i < lines.length && !lines[i].startsWith('```')) {
+        codeLines.push(lines[i])
+        i++
+      }
+      parts.push(
+        <pre key={`code-${i}`} style={styles.codeBlock}>
+          {codeLines.join('\n')}
+        </pre>
+      )
+      i++
+      continue
+    }
+
+    // Handle lists
+    const listMatch = line.match(/^[\s]*[-*+]\s+(.+)$/)
+    if (listMatch) {
+      parts.push(
+        <div key={`li-${i}`} style={{ marginLeft: '16px', marginBottom: '4px' }}>
+          • {formatInlineMarkdown(listMatch[1])}
+        </div>
+      )
+      i++
+      continue
+    }
+
+    // Handle normal lines
+    if (line.trim()) {
+      parts.push(
+        <div key={`text-${i}`} style={{ marginBottom: '4px' }}>
+          {formatInlineMarkdown(line)}
+        </div>
+      )
+    } else {
+      parts.push(<div key={`space-${i}`} style={{ height: '8px' }} />)
+    }
+    i++
   }
 
   return parts.length > 0 ? parts : formatInlineMarkdown(content)
@@ -284,6 +415,9 @@ const styles: Record<string, React.CSSProperties> = {
     color: '#333',
   },
   header: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     padding: '12px 16px',
     borderBottom: '1px solid #e5e5e5',
     backgroundColor: '#f5f5f5',
@@ -292,6 +426,14 @@ const styles: Record<string, React.CSSProperties> = {
     margin: 0,
     fontSize: '18px',
     fontWeight: 600,
+  },
+  sidebarButton: {
+    padding: '6px 10px',
+    fontSize: '14px',
+    border: '1px solid #ccc',
+    borderRadius: '4px',
+    backgroundColor: '#f5f5f5',
+    cursor: 'pointer',
   },
   messagesContainer: {
     flex: 1,
@@ -344,10 +486,45 @@ const styles: Record<string, React.CSSProperties> = {
   codeBlock: {
     backgroundColor: '#f5f5f5',
     borderRadius: '4px',
-    padding: '2px 4px',
+    padding: '8px 12px',
     fontFamily: 'monospace',
     fontSize: '12px',
-    color: '#d63384',
+    color: '#333',
+    overflowX: 'auto',
+    margin: '8px 0',
+    display: 'block' as const,
+  },
+  tableWrapper: {
+    overflowX: 'auto' as const,
+    margin: '8px 0',
+  },
+  table: {
+    borderCollapse: 'collapse' as const,
+    width: '100%',
+    fontSize: '13px',
+    minWidth: '300px',
+  },
+  tableHeaderRow: {
+    backgroundColor: '#1a73e8',
+  },
+  tableHeader: {
+    border: '1px solid #1a73e8',
+    padding: '10px 12px',
+    textAlign: 'left' as const,
+    fontWeight: 'bold',
+    color: 'white',
+  },
+  tableRow: {
+    backgroundColor: '#fff',
+  },
+  tableRowAlt: {
+    backgroundColor: '#f9f9f9',
+  },
+  tableCell: {
+    border: '1px solid #ddd',
+    padding: '10px 12px',
+    wordWrap: 'break-word' as const,
+    overflowWrap: 'break-word' as const,
   },
   loader: {
     animation: 'blink 1.4s infinite',

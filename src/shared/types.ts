@@ -16,8 +16,18 @@ export interface SidebarPosition {
   height?: number
 }
 
+export interface Conversation {
+  id: string
+  title: string
+  messages: ChatMessage[]
+  createdAt: number
+  updatedAt: number
+}
+
 export interface StorageData {
   apiKey?: string
   sidebarPosition?: SidebarPosition
   sidebarOpen?: boolean
+  conversations?: Conversation[]
+  currentConversationId?: string
 }
