@@ -1,5 +1,7 @@
 // Context menu setup and handlers
 
+import { parseRedditThread } from './reddit'
+
 export function setupContextMenu() {
   // Create "Analyze with Claude" menu item for selections
   browser.contextMenus.create(
@@ -30,6 +32,21 @@ export function setupContextMenu() {
     }
   )
 
+  // Create "Parse Reddit thread" menu item (Reddit only)
+  browser.contextMenus.create(
+    {
+      id: 'parse-reddit',
+      title: 'Analyze this Reddit thread with Claude',
+      contexts: ['page'],
+      documentUrlPatterns: ['*://*.reddit.com/*'],
+    },
+    () => {
+      if (browser.runtime.lastError) {
+        console.warn('Context menu error:', browser.runtime.lastError)
+      }
+    }
+  )
+
   // Listen for context menu clicks
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (!tab?.id) return
@@ -47,6 +64,8 @@ export function setupContextMenu() {
           // Fallback to a simple message
           handleAnalyzeContent(tab.id, 'Please analyze this page.')
         })
+    } else if (info.menuItemId === 'parse-reddit' && tab.url) {
+      handleParseReddit(tab.id, tab.url)
     }
   })
 }
@@ -77,5 +96,36 @@ async function handleAnalyzeContent(tabId: number, content: string) {
     })
   } catch (error) {
     console.error('Error opening sidebar:', error)
+  }
+}
+
+async function handleParseReddit(tabId: number, url: string) {
+  try {
+    // Parse the Reddit thread
+    const threadContent = await parseRedditThread(url)
+
+    // Open sidebar with parsed thread
+    const message = `Please analyze this Reddit thread:\n\n${threadContent}`
+
+    await browser.tabs.sendMessage(tabId, {
+      type: 'OPEN_SIDEBAR',
+      payload: {
+        initialMessage: message,
+      },
+    })
+  } catch (error) {
+    console.error('Error parsing Reddit thread:', error)
+    // Still open sidebar but with error message
+    const errorMessage = `Failed to parse Reddit thread: ${(error as Error).message}\n\nPlease try again or analyze the page manually.`
+    try {
+      await browser.tabs.sendMessage(tabId, {
+        type: 'OPEN_SIDEBAR',
+        payload: {
+          initialMessage: errorMessage,
+        },
+      })
+    } catch (sidebarError) {
+      console.error('Error opening sidebar after parse error:', sidebarError)
+    }
   }
 }
