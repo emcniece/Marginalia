@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Claude for Firefox",
+  "version": "0.1.0",
+  "description": "Integrate Claude.ai with your Firefox browser",
+  "permissions": [
+    "contextMenus",
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "*://*.reddit.com/*"
+  ],
+  "action": {
+    "default_title": "Claude",
+    "default_popup": "src/popup/index.html"
+  },
+  "options_ui": {
+    "page": "src/options/index.html",
+    "open_in_tab": true
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "all_frames": false
+    }
+  ]
+}
