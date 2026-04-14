@@ -1,6 +1,7 @@
 // Background service worker
 
 import { validateApiKey, streamMessage } from './api'
+import { setupContextMenu } from './contextMenu'
 import type { ChatMessage } from '@/shared/types'
 
 console.log('Background service worker loaded')
@@ -8,8 +9,13 @@ console.log('Background service worker loaded')
 // Listen for extension install/update
 browser.runtime.onInstalled.addListener(async (details) => {
   if (details.reason === 'install') {
+    // Set up context menu
+    setupContextMenu()
     // Open options page on first install
     browser.runtime.openOptionsPage()
+  } else if (details.reason === 'update') {
+    // Set up context menu on update too (in case menu items were removed)
+    setupContextMenu()
   }
 })
 
