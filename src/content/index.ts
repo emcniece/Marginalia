@@ -1,7 +1,7 @@
 // Content script - injected into all pages
 // Manages sidebar injection and communication
 
-import { getSidebarPosition, setSidebarPosition, isSidebarOpen, setSidebarOpen } from '@/shared/storage'
+import { getSidebarPosition, setSidebarPosition, setSidebarOpen } from '@/shared/storage'
 
 console.log('Content script loaded')
 
@@ -15,7 +15,7 @@ if (window.location.hostname.includes('reddit.com')) {
 
     // Find the closest comment element - look for the div with a comment/post ID
     // IDs can be t1_xxx (comments), t2_xxx (posts), etc., with potential suffixes like "-post-rtjson-content"
-    let commentElement = target.closest('[id*="t1_"], [id*="t2_"], [id*="t3_"]')
+    const commentElement = target.closest('[id*="t1_"], [id*="t2_"], [id*="t3_"]')
 
     if (!commentElement) {
       lastRightClickedCommentUrl = null

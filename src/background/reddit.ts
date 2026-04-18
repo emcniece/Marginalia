@@ -1,6 +1,6 @@
 // Reddit thread parsing
 
-function getJsonUrl(url: string): string {
+export function getJsonUrl(url: string): string {
   // Convert Reddit URL to JSON endpoint
   // Handle query strings properly - append .json before the query string
   const [baseUrl, queryString] = url.split('?')
@@ -11,7 +11,7 @@ function getJsonUrl(url: string): string {
   return jsonUrl
 }
 
-function extractCommentIdFromUrl(url: string): string | null {
+export function extractCommentIdFromUrl(url: string): string | null {
   // Extract comment ID from Reddit URL
   // Format: https://reddit.com/r/subreddit/comments/abc123/title/def456
   const match = url.match(/\/comments\/[a-zA-Z0-9]+\/[^/]*\/([a-zA-Z0-9]+)/)
@@ -32,7 +32,7 @@ export async function parseRedditThread(url: string, commentUrl?: string): Promi
       const commentId = extractCommentIdFromUrl(commentUrl)
       if (commentId) {
         console.log('Fetching specific comment chain:', commentId)
-        return await fetchCommentChain(commentUrl, commentId)
+        return await fetchCommentChain(commentUrl)
       }
     }
 
@@ -104,7 +104,7 @@ async function fetchCommentById(pageUrl: string, commentId: string): Promise<str
   return formattedThread
 }
 
-function findCommentById(comments: any[], commentId: string): any {
+export function findCommentById(comments: any[], commentId: string): any {
   // Recursively search for a comment with the given ID
   // The commentId passed in is the clean ID without the t1_/t2_/t3_ prefix
   for (const item of comments) {
@@ -136,7 +136,7 @@ function findCommentById(comments: any[], commentId: string): any {
   return null
 }
 
-function formatCommentWithReplies(commentItem: any, depth: number = 0): string {
+export function formatCommentWithReplies(commentItem: any, depth: number = 0): string {
   let result = ''
 
   if (!commentItem || !commentItem.data) return result
@@ -158,7 +158,7 @@ function formatCommentWithReplies(commentItem: any, depth: number = 0): string {
   return result
 }
 
-async function fetchCommentChain(commentUrl: string, commentId: string): Promise<string> {
+async function fetchCommentChain(commentUrl: string): Promise<string> {
   // Fetch the specific comment and its context
   let jsonUrl = getJsonUrl(commentUrl)
 

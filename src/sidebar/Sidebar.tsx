@@ -24,7 +24,6 @@ import type { Profile } from '@/shared/types'
 
 export default function Sidebar() {
   console.log('Sidebar component mounted')
-  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [position, setPosition] = useState<SidebarPosition>({ position: 'right' })
   const [apiKeyMissing, setApiKeyMissing] = useState(false)
   const sidebarRef = useRef<HTMLDivElement>(null)
@@ -133,16 +132,11 @@ export default function Sidebar() {
     const newId = generateConversationId()
     setCurrentConversationIdState(newId)
     await setCurrentConversationId(newId)
-    setMessages([])
   }
 
   const handleLoadConversation = async (conversationId: string) => {
     setCurrentConversationIdState(conversationId)
     await setCurrentConversationId(conversationId)
-    const conv = conversations.find((c) => c.id === conversationId)
-    if (conv) {
-      setMessages(conv.messages)
-    }
   }
 
   const handleDeleteConversation = async (conversationId: string) => {
